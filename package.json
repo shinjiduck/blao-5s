@@ -1,0 +1,24 @@
+{
+  "name": "blao-5s",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.mjs",
+    "setup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning setup.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "lucide-react": "1.31.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.1"
+  }
+}
