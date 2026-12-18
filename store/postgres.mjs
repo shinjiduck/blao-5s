@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises'
 
 const ts = n => `(timestamptz 'epoch' + $${n}::bigint * interval '1 millisecond')`
-const cols = `id::text as id, line, person, (extract(epoch from created_at) * 1000)::bigint as created, photos`
-const toRow = r => r && ({id: r.id, line: r.line, person: r.person, created: Number(r.created), photos: r.photos})
+const cols = `id::text as id, line, person, (extract(epoch from created_at) * 1000)::bigint as created, photos, violations`
+const toRow = r => r && ({id: r.id, line: r.line, person: r.person, created: Number(r.created), photos: r.photos, violations: r.violations || []})
 
 export async function openPostgres(url, {init = false} = {}) {
   const {default: pg} = await import('pg')
@@ -22,10 +22,10 @@ export async function openPostgres(url, {init = false} = {}) {
       const {rows} = await pool.query(`select ${cols} from public.blao_reports where id = $1::uuid`, [id])
       return toRow(rows[0])
     },
-    async insert({id, line, person, photos}) {
+    async insert({id, line, person, photos, violations = []}) {
       const {rows} = await pool.query(
-        `insert into public.blao_reports(id, line, person, photos) values ($1::uuid, $2, $3, $4::text[]) returning ${cols}`,
-        [id, line, person, photos])
+        `insert into public.blao_reports(id, line, person, photos, violations) values ($1::uuid, $2, $3, $4::text[], $5::text[]) returning ${cols}`,
+        [id, line, person, photos, violations])
       return toRow(rows[0])
     },
     async list({line = null, from = null, to = null, before = null, limit = 20}) {

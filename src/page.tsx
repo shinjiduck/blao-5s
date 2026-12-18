@@ -1,13 +1,14 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {ClipboardPlus,ChartColumn,CalendarDays,Camera,ImagePlus,RefreshCw,Send,X,Inbox,ChevronDown,Clock3,UserRound,CheckCircle2} from 'lucide-react'
 import {lines,label} from './lines'
-type Row={id:string,line:string,person:string,created:number,photos:string[]}
-type Pic={file:File,url:string}
+type Row={id:string,line:string,person:string,created:number,photos:string[],violations?:string[]}
+type Pic={file:File,url:string,violation:string}
 type Sum={line:string,reports:number,photos:number}
 const zone={timeZone:'Asia/Ho_Chi_Minh'}
 const clock=(ms:number)=>new Date(ms).toLocaleString('vi-VN',zone)
 const photo=(k:string)=>'/api/reports?photo='+k
 const PAGE=20
+const VIOLATIONS=['Không kê hàng lên kệ/pallet','Hàng hóa để dưới sàn','Không bọc/rỗ che chắn hàng hóa','Bọc/rỗ bẩn hoặc rách','Hàng hóa sai vị trí','Hàng xếp lộn xộn','Không vệ sinh khu vực','Máy móc/bàn thao tác bẩn','Sàn có rác, bụi, dầu hoặc nước','Vật sắc nhọn để sai nơi quy định','Không khóa tủ vật sắc nhọn','Dụng cụ sắc nhọn để ngoài tủ','Lối đi hoặc thiết bị bị che chắn','Khác']
 // crypto.randomUUID chỉ có trên HTTPS/localhost; getRandomValues dùng được mọi nơi.
 const uuid=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
 async function problem(r:Response){try{return (await r.json()).error||''}catch{return ''}}
@@ -36,13 +37,13 @@ export default function Page(){
  const arr=Array.from(el.files||[]);el.value='';if(!arr.length)return
  if(pics.length+arr.length>5)return M('Mỗi báo cáo được đính kèm tối đa 5 ảnh.')
  if(arr.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10485760))return M('Hãy chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB mỗi ảnh.')
- P([...pics,...arr.map(file=>({file,url:URL.createObjectURL(file)}))]);M('')
+ P([...pics,...arr.map(file=>({file,url:URL.createObjectURL(file),violation:''}))]);M('')
  }
  async function send(){
  if(busy)return
- if(!line||!name.trim()||!pics.length)return M('Hãy chọn chuyền, nhập họ tên và đính kèm ít nhất 1 ảnh.')
+ if(!line||!name.trim()||!pics.length||pics.some(p=>!p.violation))return M('Hãy chọn chuyền, nhập họ tên, đính kèm ảnh và chọn lỗi cho từng ảnh.')
  B(true);M('')
- const body=new FormData();body.append('id',draft.current);body.append('person',name.trim());body.append('line',line);body.append('website',trap.current?.value||'');pics.forEach(p=>body.append('photos',p.file))
+ const body=new FormData();body.append('id',draft.current);body.append('person',name.trim());body.append('line',line);body.append('website',trap.current?.value||'');body.append('violations',JSON.stringify(pics.map(p=>p.violation)));pics.forEach(p=>body.append('photos',p.file))
  try{
  const res=await fetch('/api/reports',{method:'POST',headers:{'x-report':'5s'},body})
  if(!res.ok){M((await problem(res))||'Chưa lưu được báo cáo (lỗi '+res.status+'). Dữ liệu vẫn còn, hãy bấm gửi lại.');return}
@@ -66,7 +67,7 @@ export default function Page(){
  <input ref={trap} className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"/>
  <b>Ảnh hiện trường <small>{pics.length}/5 ảnh</small></b>
  <input hidden type="file" accept="image/*" capture="environment" ref={camera} onChange={e=>add(e.target)}/><input hidden type="file" multiple accept="image/jpeg,image/png,image/webp" ref={gallery} onChange={e=>add(e.target)}/>
- {pics.length>0&&<div className="thumbs">{pics.map(p=><button key={p.url} aria-label="Bỏ ảnh" onClick={()=>{URL.revokeObjectURL(p.url);P(pics.filter(x=>x!==p));M('')}}><img src={p.url} alt="Ảnh đã chọn"/><X size={16}/></button>)}</div>}
+ {pics.length>0&&<div className="photo-list">{pics.map((p,i)=><div className="photo-item" key={p.url}><img src={p.url} alt="Ảnh đã chọn"/><select aria-label={'Lỗi vi phạm ảnh '+(i+1)} value={p.violation} onChange={e=>P(old=>old.map((x,j)=>j===i?{...x,violation:e.target.value}:x))}><option value="">Chọn lỗi vi phạm ảnh {i+1}</option>{VIOLATIONS.map(v=><option key={v}>{v}</option>)}</select><button aria-label="Bỏ ảnh" onClick={()=>{URL.revokeObjectURL(p.url);P(pics.filter(x=>x!==p));M('')}}><X size={16}/></button></div>)}</div>}
  <div className="upload" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&e.dataTransfer.files.length){gallery.current!.files=e.dataTransfer.files;add(gallery.current!)}}}>
  <button onClick={()=>gallery.current?.click()}><ImagePlus/>Tải ảnh lên</button><button onClick={()=>camera.current?.click()}><Camera/>Chụp ảnh</button>
  <small>JPG, PNG, WebP · Tối đa 10 MB mỗi ảnh</small></div>
@@ -81,7 +82,7 @@ export default function Page(){
  <div className="stats">{stats.map(([k,v])=><div key={k}><strong>{loading||failed?'–':v}</strong>{k}</div>)}</div>
  <h3>Danh sách báo cáo</h3>
  {failed&&<p className="error">Không tải được danh sách. Hãy bấm làm mới.</p>}
- {loading?<p>Đang tải…</p>:!failed&&!rows.length?<div className="empty"><Inbox size={38}/><b>{date||filter?'Không có báo cáo phù hợp':'Chưa có báo cáo'}</b><p>{date||filter?'Thử chọn chuyền hoặc ngày khác.':'Báo cáo đã gửi sẽ hiển thị tại đây.'}</p></div>:rows.map(r=><article key={r.id}><b>{label(r.line)}</b><time>{clock(r.created)}</time><p>{r.person}</p><div className="thumbs">{r.photos.map(k=><button key={k} onClick={()=>{Z(photo(k));dialog.current?.showModal()}}><img loading="lazy" src={photo(k)} alt={'Xem ảnh '+label(r.line)}/></button>)}</div></article>)}
+ {loading?<p>Đang tải…</p>:!failed&&!rows.length?<div className="empty"><Inbox size={38}/><b>{date||filter?'Không có báo cáo phù hợp':'Chưa có báo cáo'}</b><p>{date||filter?'Thử chọn chuyền hoặc ngày khác.':'Báo cáo đã gửi sẽ hiển thị tại đây.'}</p></div>:rows.map(r=><article key={r.id}><b>{label(r.line)}</b><time>{clock(r.created)}</time><p>{r.person}</p><div className="report-photos">{r.photos.map((k,i)=><div className="report-photo" key={k}><button onClick={()=>{Z(photo(k));dialog.current?.showModal()}}><img loading="lazy" src={photo(k)} alt={'Xem ảnh '+label(r.line)}/></button><small>{r.violations?.[i]||'Chưa phân loại'}</small></div>)}</div></article>)}
  {!loading&&next&&<button className="reset" disabled={more} onClick={loadMore}>{more?'Đang tải…':'Xem thêm'}</button>}</section></div></main>
  <dialog ref={dialog} onClick={()=>dialog.current?.close()}><button aria-label="Đóng"><X/></button>{zoom&&<img src={zoom} alt="Ảnh hiện trường"/>}</dialog></>
 }

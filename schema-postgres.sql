@@ -16,7 +16,9 @@ create table if not exists public.blao_reports (
   -- Làm tròn đến mili giây để phân trang chính xác.
   created_at timestamptz not null default date_trunc('milliseconds', now()),
   photos text[] not null check (cardinality(photos) between 1 and 5 and array_position(photos, null) is null)
+  , violations text[] not null default '{}'
 );
+alter table public.blao_reports add column if not exists violations text[] not null default '{}';
 create index if not exists blao_reports_created_idx on public.blao_reports(created_at desc, id);
 create index if not exists blao_reports_line_idx on public.blao_reports(line, created_at desc);
 commit;

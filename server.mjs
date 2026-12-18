@@ -159,6 +159,8 @@ export function createApp({db, files, env = process.env, now = Date.now, log = c
         const person = String(form.get('person') || '').normalize('NFC').trim()
         const line = form.get('line')
         const photosIn = form.getAll('photos')
+        let violations
+        try { violations = JSON.parse(String(form.get('violations') || '[]')) } catch { return fail(400, 'Danh sách lỗi không hợp lệ.') }
         const id = String(form.get('id') || crypto.randomUUID()).toLowerCase()
 
         if (!UUID.test(id)) return fail(400, 'Mã báo cáo không hợp lệ.')
@@ -166,6 +168,7 @@ export function createApp({db, files, env = process.env, now = Date.now, log = c
         if (!person || [...person].length > 100 || /[\u0000-\u001f\u007f]/.test(person))
           return fail(400, 'Họ tên phải có từ 1 đến 100 ký tự.')
         if (!photosIn.length || photosIn.length > 5) return fail(400, 'Mỗi báo cáo cần từ 1 đến 5 ảnh.')
+        if (!Array.isArray(violations) || violations.length !== photosIn.length || violations.some(v => typeof v !== 'string' || v.length > 120)) return fail(400, 'Mỗi ảnh cần chọn đúng một lỗi vi phạm.')
 
         const items = []
         for (const file of photosIn) {
@@ -196,7 +199,7 @@ export function createApp({db, files, env = process.env, now = Date.now, log = c
             await files.put(key, bytes, 'image/' + ext)
             saved.push(key)
           }
-          return send(201, await db.insert({id, line, person, photos: saved}))
+          return send(201, await db.insert({id, line, person, photos: saved, violations}))
         } catch (err) {
           usedBytes -= size
           let row = null
